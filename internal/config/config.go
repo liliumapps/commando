@@ -36,6 +36,10 @@ type Config struct {
 	History HistoryConfig `toml:"history"`
 	// Providers holds user-defined project providers.
 	Providers []ProviderDef `toml:"provider"`
+	// TrustedPaths lists directories (and their descendants) whose local
+	// .commando.toml / .commando/*.toml cheat files are trusted to load and
+	// execute `src` candidate commands. Leading `~/` expands to the user's home.
+	TrustedPaths []string `toml:"trusted_paths"`
 }
 
 // HistoryConfig controls how many shell-history commands are surfaced.
@@ -160,6 +164,7 @@ func Load(p Paths) (*Config, error) {
 		cfg.History.MaxBytes = user.History.MaxBytes
 	}
 	cfg.Providers = append(cfg.Providers, user.Providers...)
+	cfg.TrustedPaths = append(cfg.TrustedPaths, user.TrustedPaths...)
 
 	if err := cfg.validate(); err != nil {
 		return nil, err
@@ -253,6 +258,10 @@ func decodeStrict(name string, data []byte, dst any) error {
 // command-local `[[cmd.var]]` with the same name overrides the shared one. This
 // lets common variables be defined once and reused across many commands.
 type cheatFile struct {
+	// Cwd is an optional default working directory for all commands in this
+	// file (relative to the directory containing the local cheat file, or
+	// absolute). Individual commands may override it with their own `cwd`.
+	Cwd  string                `toml:"cwd"`
 	Vars map[string][]cheatVar `toml:"vars"`
 	Cmds []cheatCmd            `toml:"cmd"`
 }
@@ -264,6 +273,7 @@ type cheatCmd struct {
 	Title string     `toml:"title"`
 	Desc  string     `toml:"desc"`
 	Tmpl  string     `toml:"tmpl"`
+	Cwd   string     `toml:"cwd"`
 	Tags  []string   `toml:"tags"`
 	Use   []string   `toml:"use"`
 	Vars  []cheatVar `toml:"var"`
@@ -336,6 +346,9 @@ func LoadCheatData(name string, data []byte) ([]entry.Entry, error) {
 		e, err := c.toEntry(cf.Vars)
 		if err != nil {
 			return nil, fmt.Errorf("%s: cmd #%d: %w", name, i+1, err)
+		}
+		if e.Cwd == "" {
+			e.Cwd = strings.TrimSpace(cf.Cwd)
 		}
 		if e.StableID != "" {
 			if prev, dup := ids[e.StableID]; dup {
@@ -422,6 +435,7 @@ func (c cheatCmd) toEntry(groups map[string][]cheatVar) (entry.Entry, error) {
 		Vars:     vars,
 		Source:   entry.SourceCheat,
 		StableID: id,
+		Cwd:      strings.TrimSpace(c.Cwd),
 	}, nil
 }
 

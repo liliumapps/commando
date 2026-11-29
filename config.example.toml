@@ -42,6 +42,11 @@ max_load = 5000
 # Default 8 MiB; zero keeps the default and a negative number reads everything.
 max_bytes = 8388608
 
+# Directories (and their descendants) whose local `.commando.toml` and
+# `.commando/*.toml` cheat files are trusted to load when working inside them.
+# Leading `~/` expands to your home directory.
+# trusted_paths = ["~/Projects/MyWorkspace"]
+
 # User-defined project providers. Each is detected by a marker file found by
 # walking up from the current directory; `list` produces candidate items (one
 # per line) and each item is shell-quoted into `template` at "{}".

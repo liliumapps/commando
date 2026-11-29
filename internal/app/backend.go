@@ -105,7 +105,7 @@ func (b *fileBackend) FieldData(ctx context.Context, e entry.Entry, f resolve.Fi
 		}
 	}
 
-	srcCands, issue, truncated := b.srcCandidates(ctx, f.Spec, resolved)
+	srcCands, issue, truncated := b.srcCandidates(ctx, e.Cwd, f.Spec, resolved)
 
 	candidates := rank.BuildCandidates(remembered, srcCands)
 
@@ -132,7 +132,8 @@ func (b *fileBackend) Preview(ctx context.Context, e entry.Entry, f resolve.Fiel
 	cmd := resolve.SubstituteShellRefs(f.Spec.Preview, resolved)
 	cmd = strings.ReplaceAll(cmd, "{}", resolve.ShellQuote(candidate))
 
-	key := f.Name + "\x00" + candidate + "\x00" + cmd
+	dir := b.effectiveDir(e.Cwd)
+	key := dir + "\x00" + f.Name + "\x00" + candidate + "\x00" + cmd
 	b.cacheMu.Lock()
 	if b.previewCache != nil {
 		if v, ok := b.previewCache[key]; ok {
@@ -142,7 +143,7 @@ func (b *fileBackend) Preview(ctx context.Context, e entry.Entry, f resolve.Fiel
 	}
 	b.cacheMu.Unlock()
 
-	res := b.execShell(ctx, cmd)
+	res := b.execShellIn(ctx, dir, cmd)
 	data := tui.PreviewData{
 		Text:      res.Stdout,
 		Truncated: res.Truncated,
@@ -206,7 +207,7 @@ func (b *fileBackend) scopeKey(s entry.Scope) string {
 // extraction (header lines, columns/match, label/value) to each. resolved
 // supplies values already chosen for other variables so <name> refs in Src are
 // substituted before it runs.
-func (b *fileBackend) srcCandidates(ctx context.Context, spec entry.VarSpec, resolved map[string]string) ([]rank.Candidate, string, bool) {
+func (b *fileBackend) srcCandidates(ctx context.Context, entryCwd string, spec entry.VarSpec, resolved map[string]string) ([]rank.Candidate, string, bool) {
 	var cands []rank.Candidate
 
 	// Inline values are treated as source lines: extraction applies to them too,
@@ -219,7 +220,7 @@ func (b *fileBackend) srcCandidates(ctx context.Context, spec entry.VarSpec, res
 
 	src := resolve.SubstituteShellRefs(spec.Src, resolved)
 	if strings.TrimSpace(src) != "" {
-		raw, res, ok := b.runSrcRawContext(ctx, src, spec.Cache)
+		raw, res, ok := b.runSrcRawIn(ctx, entryCwd, src, spec.Cache)
 		if ok {
 			cands = append(cands, extractCandidates(raw, spec)...)
 		} else if ctx.Err() == nil {
@@ -235,20 +236,25 @@ func (b *fileBackend) srcCandidates(ctx context.Context, spec entry.VarSpec, res
 // false. The cache key is the fully-resolved command so distinct dependency
 // values do not collide.
 func (b *fileBackend) runSrcRaw(src, cache string) (string, bool) {
-	raw, _, ok := b.runSrcRawContext(context.Background(), src, cache)
+	raw, _, ok := b.runSrcRawIn(context.Background(), "", src, cache)
 	return raw, ok
 }
 
 func (b *fileBackend) runSrcRawContext(ctx context.Context, src, cache string) (string, shellcmd.Result, bool) {
+	return b.runSrcRawIn(ctx, "", src, cache)
+}
+
+func (b *fileBackend) runSrcRawIn(ctx context.Context, entryCwd, src, cache string) (string, shellcmd.Result, bool) {
+	dir := b.effectiveDir(entryCwd)
 	ttl := parseCacheDuration(cache)
 	if ttl > 0 && !tui.IsRefresh(ctx) {
-		if ce, ok := b.cachedSrc(src, ttl); ok {
+		if ce, ok := b.cachedSrc(dir, src, ttl); ok {
 			res := shellcmd.Result{Stdout: ce.raw, Truncated: ce.truncated}
 			return ce.raw, res, true
 		}
 	}
 
-	res := b.execShell(ctx, src)
+	res := b.execShellIn(ctx, dir, src)
 	if res.Err != nil {
 		return "", res, false
 	}
@@ -258,10 +264,10 @@ func (b *fileBackend) runSrcRawContext(ctx context.Context, src, cache string) (
 		if b.srcCache == nil {
 			b.srcCache = make(map[string]srcCacheEntry)
 		}
-		b.srcCache[src] = ce
+		b.srcCache[dir+"\x00"+src] = ce
 		b.cacheMu.Unlock()
 		// Best-effort: an unwritable cache only costs a re-run next launch.
-		_ = b.disk.Put(src, b.pctx.Cwd, diskSrcRecord{Raw: ce.raw, Truncated: ce.truncated}, ttl)
+		_ = b.disk.Put(src, dir, diskSrcRecord{Raw: ce.raw, Truncated: ce.truncated}, ttl)
 	}
 	return res.Stdout, res, true
 }
@@ -275,16 +281,17 @@ type diskSrcRecord struct {
 // cachedSrc looks up a cached Src output: the in-memory layer first, then the
 // disk cache (keyed by the command and working directory), promoting a disk
 // hit into memory.
-func (b *fileBackend) cachedSrc(src string, ttl time.Duration) (srcCacheEntry, bool) {
+func (b *fileBackend) cachedSrc(dir, src string, ttl time.Duration) (srcCacheEntry, bool) {
+	key := dir + "\x00" + src
 	b.cacheMu.Lock()
-	if ce, ok := b.srcCache[src]; ok && b.clock().Before(ce.expires) {
+	if ce, ok := b.srcCache[key]; ok && b.clock().Before(ce.expires) {
 		b.cacheMu.Unlock()
 		return ce, true
 	}
 	b.cacheMu.Unlock()
 
 	var rec diskSrcRecord
-	expires, ok := b.disk.Get(src, b.pctx.Cwd, ttl, &rec)
+	expires, ok := b.disk.Get(src, dir, ttl, &rec)
 	if !ok {
 		return srcCacheEntry{}, false
 	}
@@ -293,7 +300,7 @@ func (b *fileBackend) cachedSrc(src string, ttl time.Duration) (srcCacheEntry, b
 	if b.srcCache == nil {
 		b.srcCache = make(map[string]srcCacheEntry)
 	}
-	b.srcCache[src] = ce
+	b.srcCache[key] = ce
 	b.cacheMu.Unlock()
 	return ce, true
 }
@@ -319,9 +326,20 @@ func parseCacheDuration(s string) time.Duration {
 	return d
 }
 
+func (b *fileBackend) effectiveDir(entryCwd string) string {
+	if entryCwd != "" {
+		return entryCwd
+	}
+	return b.pctx.Cwd
+}
+
 // execShell runs a shell command in the provider's working directory with
 // COMMANDO_DATA_DIR exported, returning its combined stdout.
 func (b *fileBackend) execShell(ctx context.Context, command string) shellcmd.Result {
+	return b.execShellIn(ctx, b.pctx.Cwd, command)
+}
+
+func (b *fileBackend) execShellIn(ctx context.Context, dir, command string) shellcmd.Result {
 	var env []string
 	if b.dataDir != "" {
 		// Expose the cheat data directory so commands can read shipped data
@@ -329,7 +347,7 @@ func (b *fileBackend) execShell(ctx context.Context, command string) shellcmd.Re
 		env = append(env, "COMMANDO_DATA_DIR="+b.dataDir)
 	}
 	return shellcmd.RunContext(ctx, command, shellcmd.Options{
-		Dir: b.pctx.Cwd,
+		Dir: dir,
 		Env: env,
 	})
 }

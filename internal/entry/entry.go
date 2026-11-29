@@ -239,6 +239,10 @@ type Entry struct {
 	// "team-cheats" or "commando/docker.toml"). It is empty for the user's own
 	// cheats and for every non-cheat entry.
 	Origin string
+	// Cwd is an optional working directory for local cheat entries. When set,
+	// variable Src and Preview commands execute in Cwd instead of the user's
+	// current directory.
+	Cwd string
 
 	// search caches the lowercased searchable fields; see PrepareSearch.
 	search *SearchFields

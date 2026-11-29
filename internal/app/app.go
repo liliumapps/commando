@@ -76,7 +76,7 @@ func Open() (*App, error) {
 
 	providers := []provider.Provider{
 		bookmarks,
-		cheatfile.New(paths),
+		cheatfile.New(paths, cfg.TrustedPaths),
 		projects,
 		history.New(
 			history.WithIgnore(ignore),

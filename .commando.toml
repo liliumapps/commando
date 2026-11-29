@@ -1,0 +1,35 @@
+# Commando CLI development commands.
+cwd = "."
+
+[[cmd]]
+id    = "commando/test"
+title = "Commando: Run Go test suite"
+desc  = "Run all unit and integration tests using Go via mise."
+tmpl  = "mise exec go@latest -- go test <flags> ./..."
+tags  = ["commando", "go", "test"]
+
+  [[cmd.var]]
+  name    = "flags"
+  values  = ["-race", "-short", "-v"]
+  default = "-race"
+
+[[cmd]]
+id    = "commando/install"
+title = "Commando: Build & install to ~/.local/bin"
+desc  = "Compile commando and install it into ~/.local/bin/commando."
+tmpl  = "mise exec go@latest -- make install"
+tags  = ["commando", "go", "build", "install"]
+
+[[cmd]]
+id    = "commando/docs-serve"
+title = "Commando: Preview MkDocs site locally"
+desc  = "Serve commando.liliumapps.com docs at http://127.0.0.1:8000."
+tmpl  = "make docs-serve"
+tags  = ["commando", "docs"]
+
+[[cmd]]
+id    = "commando/doctor"
+title = "Commando: Run setup diagnostics"
+desc  = "Check config, cheat sources, shell integration, and providers."
+tmpl  = "commando doctor"
+tags  = ["commando", "doctor", "debug"]

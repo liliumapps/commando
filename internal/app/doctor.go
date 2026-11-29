@@ -9,6 +9,7 @@ import (
 
 	"github.com/liliumapps/commando/internal/config"
 	"github.com/liliumapps/commando/internal/persist"
+	"github.com/liliumapps/commando/internal/provider/cheatfile"
 	"github.com/liliumapps/commando/internal/provider/history"
 	"github.com/liliumapps/commando/internal/provider/project"
 	"github.com/liliumapps/commando/internal/sources"
@@ -67,6 +68,14 @@ func Doctor() []Check {
 		add("cheats", CheckWarning, fmt.Sprintf("%d valid; %v", len(cheats), cheatErr))
 	} else {
 		add("cheats", CheckOK, fmt.Sprintf("%d command(s) loaded", len(cheats)))
+	}
+	if cwd, err := os.Getwd(); err == nil {
+		localCheats, localErr := cheatfile.LoadLocal(cwd, cfg.TrustedPaths)
+		if localErr != nil {
+			add("local", CheckWarning, fmt.Sprintf("%d valid; %v", len(localCheats), localErr))
+		} else if len(localCheats) > 0 {
+			add("local", CheckOK, fmt.Sprintf("%d workspace/repo cheat(s) loaded", len(localCheats)))
+		}
 	}
 	add(sourcesCheck(paths))
 
