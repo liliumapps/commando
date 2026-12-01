@@ -1,5 +1,12 @@
-# Commando CLI development commands.
+# Commando CLI development commands (open-source, contributor-safe).
 cwd = "."
+
+[[cmd]]
+id    = "commando/check"
+title = "Commando: Check (fmt, vet, lint, race tests & install test)"
+desc  = "Run the full verification gate using Go via mise."
+tmpl  = "mise exec go@latest -- make check"
+tags  = ["commando", "go", "check", "test", "lint"]
 
 [[cmd]]
 id    = "commando/test"
@@ -14,18 +21,25 @@ tags  = ["commando", "go", "test"]
   default = "-race"
 
 [[cmd]]
+id    = "commando/build"
+title = "Commando: Build binary"
+desc  = "Compile the local commando binary."
+tmpl  = "mise exec go@latest -- make build"
+tags  = ["commando", "go", "build"]
+
+[[cmd]]
 id    = "commando/install"
 title = "Commando: Build & install to ~/.local/bin"
 desc  = "Compile commando and install it into ~/.local/bin/commando."
 tmpl  = "mise exec go@latest -- make install"
-tags  = ["commando", "go", "build", "install"]
+tags  = ["commando", "go", "install"]
 
 [[cmd]]
 id    = "commando/docs-serve"
 title = "Commando: Preview MkDocs site locally"
 desc  = "Serve commando.liliumapps.com docs at http://127.0.0.1:8000."
 tmpl  = "make docs-serve"
-tags  = ["commando", "docs"]
+tags  = ["commando", "docs", "dev"]
 
 [[cmd]]
 id    = "commando/doctor"
