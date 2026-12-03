@@ -333,12 +333,8 @@ func (b *fileBackend) effectiveDir(entryCwd string) string {
 	return b.pctx.Cwd
 }
 
-// execShell runs a shell command in the provider's working directory with
-// COMMANDO_DATA_DIR exported, returning its combined stdout.
-func (b *fileBackend) execShell(ctx context.Context, command string) shellcmd.Result {
-	return b.execShellIn(ctx, b.pctx.Cwd, command)
-}
-
+// execShellIn runs a shell command in dir with COMMANDO_DATA_DIR exported,
+// returning its result.
 func (b *fileBackend) execShellIn(ctx context.Context, dir, command string) shellcmd.Result {
 	var env []string
 	if b.dataDir != "" {

@@ -49,14 +49,10 @@ func loadLocalCheats(cwd string, trustedPaths []string) ([]entry.Entry, error) {
 	var errs []error
 	seenIDs := make(map[string]bool)
 
+	// Do not treat $HOME/.commando* as a workspace cheat; global cheats live
+	// in $XDG_CONFIG_HOME/commando/cheats/.
 	dir := start
-	for {
-		// Do not treat $HOME/.commando* as a workspace cheat; global cheats live
-		// in $XDG_CONFIG_HOME/commando/cheats/.
-		if homeNorm != "" && samePath(dir, homeNorm) {
-			break
-		}
-
+	for homeNorm == "" || !samePath(dir, homeNorm) {
 		files := discoverLocalFiles(dir)
 		if len(files) > 0 {
 			if !isTrusted(dir, trusted) {
